@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anki Generator | DeepSeek</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0A0A0B; 
+            color: #EDEDED;
+        }
+
+        /* Custom dark scrollbar for textarea */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #121214; 
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #2D2D30; 
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #3E3E42; 
+        }
+
+        .loader {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #ffffff4d;
+            border-bottom-color: #fff;
+            border-radius: 50%;
+            display: inline-block;
+            box-sizing: border-box;
+            animation: rotation 1s linear infinite;
+        }
+        @keyframes rotation {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 sm:p-8">
+
+    <div class="w-full max-w-4xl bg-[#121214] border border-[#27272A] rounded-2xl shadow-2xl p-6 sm:p-10">
+        
+        <!-- Minimalist Header -->
+        <div class="mb-8">
+            <h1 class="text-2xl font-semibold tracking-tight text-white mb-2">DeepSeek to Anki</h1>
+            <p class="text-[#A1A1AA] text-sm">Upload your lecture material. Generate structured flashcards instantly.</p>
+        </div>
+
+        <div class="space-y-6">
+            
+            <!-- Inputs Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                
+                <!-- Input 1: PDF -->
+                <div>
+                    <label class="block text-xs font-medium text-[#A1A1AA] mb-2 uppercase tracking-wider">Source Material (PDF)</label>
+                    <input type="file" id="pdfFile" accept="application/pdf"
+                        class="block w-full text-sm text-[#A1A1AA]
+                        file:mr-4 file:py-2.5 file:px-4
+                        file:rounded-lg file:border-0
+                        file:text-sm file:font-medium
+                        file:bg-[#27272A] file:text-white
+                        hover:file:bg-[#3F3F46] file:transition-colors file:cursor-pointer
+                        border border-[#27272A] rounded-lg bg-[#0A0A0B] cursor-pointer focus:outline-none focus:border-[#52525B]">
+                </div>
+
+                <!-- Input 2: Deck/Folder Name -->
+                <div>
+                    <label class="block text-xs font-medium text-[#A1A1AA] mb-2 uppercase tracking-wider">Deck / Folder Name</label>
+                    <input type="text" id="deckName" placeholder="e.g. Carbohydrates" 
+                        class="w-full px-4 py-2.5 bg-[#0A0A0B] border border-[#27272A] rounded-lg text-white placeholder-[#52525B] focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-sm">
+                </div>
+
+                <!-- Input 3: Card Count -->
+                <div>
+                    <label class="block text-xs font-medium text-[#A1A1AA] mb-2 uppercase tracking-wider">Target Cards</label>
+                    <input type="number" id="targetCardCount" value="40" min="5" max="100" 
+                        class="w-full px-4 py-2.5 bg-[#0A0A0B] border border-[#27272A] rounded-lg text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition text-sm">
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                <button id="generateBtn" onclick="generateFromPDF()" 
+                    class="flex-1 bg-white hover:bg-gray-200 text-black font-medium py-2.5 px-4 rounded-lg transition duration-200 flex justify-center items-center gap-2 text-sm">
+                    <span id="generateText">Generate Flashcards</span>
+                </button>
+                
+                <button id="demoBtn" onclick="runDemo()" 
+                    class="sm:w-auto bg-transparent hover:bg-[#27272A] border border-[#27272A] text-white font-medium py-2.5 px-6 rounded-lg transition duration-200 flex justify-center items-center text-sm">
+                    <span>Test Demo</span>
+                </button>
+            </div>
+
+            <!-- Status Box -->
+            <div id="statusBox" class="hidden rounded-lg px-4 py-3 text-sm font-medium border"></div>
+
+            <!-- Text Area -->
+            <div class="pt-4">
+                <div class="flex justify-between items-center mb-2">
+                    <label class="block text-xs font-medium text-[#A1A1AA] uppercase tracking-wider">Output (Editable)</label>
+                    <span id="cardCount" class="text-xs font-medium bg-[#27272A] text-[#E4E4E7] px-2 py-1 rounded-md">0 Cards</span>
+                </div>
+                <textarea id="outputArea" rows="10" placeholder="Awaiting generation..."
+                    class="w-full px-4 py-3 bg-[#0A0A0B] border border-[#27272A] rounded-lg font-mono text-sm text-[#D4D4D8] focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition resize-y"></textarea>
+            </div>
+
+            <!-- Download Action -->
+            <button onclick="downloadCSV()" 
+                class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 px-4 rounded-lg transition duration-200 flex justify-center items-center gap-2 text-sm shadow-[0_0_15px_rgba(79,70,229,0.3)]">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Export CSV for Anki
+            </button>
+
+        </div>
+    </div>
+
+    <script>
+        // --- EMBEDDED API KEY ---
+        const DEEPSEEK_API_KEY = "sk-7f524e8e554e45b0be654688ae79813b";
+
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const generateBtn = document.getElementById('generateBtn');
+        const generateText = document.getElementById('generateText');
+        const demoBtn = document.getElementById('demoBtn');
+        const statusBox = document.getElementById('statusBox');
+        const outputArea = document.getElementById('outputArea');
+        const cardCountBadge = document.getElementById('cardCount');
+
+        // Status UI Update
+        function setStatus(message, type = 'info', loading = false) {
+            statusBox.style.display = 'block';
+            
+            if (type === 'error') {
+                statusBox.className = 'px-4 py-3 rounded-lg text-sm font-medium border border-red-900 bg-red-950/30 text-red-400 mb-4';
+            } else if (type === 'success') {
+                statusBox.className = 'px-4 py-3 rounded-lg text-sm font-medium border border-emerald-900 bg-emerald-950/30 text-emerald-400 mb-4';
+            } else {
+                statusBox.className = 'px-4 py-3 rounded-lg text-sm font-medium border border-indigo-900 bg-indigo-950/30 text-indigo-400 mb-4 flex items-center gap-3';
+            }
+            
+            statusBox.innerHTML = loading ? `<span class="loader"></span> ${message}` : message;
+        }
+
+        function setButtonsDisabled(disabled) {
+            generateBtn.disabled = disabled;
+            demoBtn.disabled = disabled;
+            generateBtn.classList.toggle('opacity-50', disabled);
+            generateBtn.classList.toggle('cursor-not-allowed', disabled);
+            demoBtn.classList.toggle('opacity-50', disabled);
+            demoBtn.classList.toggle('cursor-not-allowed', disabled);
+        }
+
+        outputArea.addEventListener('input', updateCardCount);
+        function updateCardCount() {
+            const text = outputArea.value.trim();
+            if (!text) {
+                cardCountBadge.textContent = "0 Cards";
+                return;
+            }
+            const count = text.split('\n').filter(line => line.includes(';')).length;
+            cardCountBadge.textContent = `${count} Cards`;
+        }
+
+        async function extractTextFromPDF(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = "";
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                fullText += textContent.items.map(item => item.str).join(' ') + "\n\n";
+            }
+            return fullText;
+        }
+
+        async function callDeepSeekAPI(text, numCards) {
+            const endpoint = "https://api.deepseek.com/chat/completions";
+            const truncatedText = text.substring(0, 30000); 
+
+            const prompt = `You are an expert medical school tutor building Anki flashcards from lecture material.
+            
+            TASK: Generate exactly ${numCards} high-yield flashcards from the text below.
+            
+            STRICT FORMATTING RULES:
+            1. Every single card MUST be formatted exactly like this: Question;Answer
+            2. The Front (Question) and Back (Answer) must be separated by exactly one semicolon (;).
+            3. Each flashcard must be on its own new line.
+            4. Do NOT output any conversational text, headers, bullet points, numbers, or markdown formatting.
+            5. Do NOT include semicolons inside the questions or answers themselves.
+            
+            MATERIAL:
+            ${truncatedText}`;
+
+            const payload = {
+                model: "deepseek-chat",
+                messages: [
+                    { role: "system", content: "You are a flashcard generator that outputs strictly in 'Front;Back' CSV-ready format with zero conversational filler." },
+                    { role: "user", content: prompt }
+                ],
+                temperature: 0.2
+            };
+
+            const response = await fetch(endpoint, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${DEEPSEEK_API_KEY}`
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.error?.message || `API Error: ${response.status}`);
+            }
+
+            const data = await response.json();
+            return data.choices[0].message.content;
+        }
+
+        async function generateFromPDF() {
+            const fileInput = document.getElementById('pdfFile');
+            const numCards = document.getElementById('targetCardCount').value || 40;
+
+            if (!fileInput.files.length) {
+                setStatus("Please upload a PDF file first.", "error");
+                return;
+            }
+
+            setButtonsDisabled(true);
+            generateText.textContent = "Processing...";
+
+            try {
+                setStatus("Extracting text from document...", "info", true);
+                const pdfText = await extractTextFromPDF(fileInput.files[0]);
+                
+                if (!pdfText.trim()) throw new Error("Could not extract any text from the PDF.");
+
+                setStatus(`AI is drafting ${numCards} flashcards...`, "info", true);
+                const result = await callDeepSeekAPI(pdfText, numCards);
+                
+                outputArea.value = result.trim();
+                updateCardCount();
+                setStatus("Flashcards successfully generated.", "success");
+
+            } catch (error) {
+                console.error(error);
+                setStatus(`Error: ${error.message}`, "error");
+            } finally {
+                setButtonsDisabled(false);
+                generateText.textContent = "Generate Flashcards";
+            }
+        }
+
+        function runDemo() {
+            setButtonsDisabled(true);
+            setStatus("Running demo simulation...", "info", true);
+            outputArea.value = "";
+            updateCardCount();
+            
+            const numCards = parseInt(document.getElementById('targetCardCount').value || 10);
+
+            setTimeout(() => {
+                const baseDemoCards = [
+                    "What are the main functions of carbohydrates in tissues and cells?;Cellular metabolism, protein folding/structure, cell adhesion, enzyme activity.",
+                    "What are the two major types of carbohydrates discussed in the lecture?;Simple carbohydrates and glycoconjugates.",
+                    "What are three examples of simple monosaccharides?;Glucose, mannose, and galactose.",
+                    "What is the primary function of glycogen?;It acts as a key energy reserve and the primary storage form of carbohydrate.",
+                    "What stain is commonly used to demonstrate glycogen?;PAS (Periodic Acid-Schiff) staining."
+                ];
+                
+                let demoData = [];
+                for(let i = 0; i < numCards; i++) {
+                    demoData.push(baseDemoCards[i % baseDemoCards.length]);
+                }
+
+                outputArea.value = demoData.join('\n');
+                updateCardCount();
+                setStatus(`Demo successful. Generates ${numCards} cards.`, "success");
+                setButtonsDisabled(false);
+            }, 1000); 
+        }
+
+        function downloadCSV() {
+            const rawText = outputArea.value.trim();
+            if (!rawText) {
+                alert("Nothing to export. Please generate cards first.");
+                return;
+            }
+
+            // Get deck name to use as filename and tag
+            const deckNameInput = document.getElementById('deckName').value.trim();
+            const safeFileName = deckNameInput ? deckNameInput.replace(/[^a-z0-9]/gi, '_') : "DeepSeek_Anki_Deck";
+            
+            const lines = rawText.split('\n');
+            let csvContent = "";
+
+            for (let line of lines) {
+                line = line.trim();
+                if (!line) continue;
+
+                const splitIdx = line.indexOf(';');
+                if (splitIdx === -1) continue; 
+
+                let front = line.substring(0, splitIdx).trim();
+                let back = line.substring(splitIdx + 1).trim();
+
+                // Format for standard CSV (doubling quotes to escape them)
+                front = '"' + front.replace(/"/g, '""') + '"';
+                back = '"' + back.replace(/"/g, '""') + '"';
+
+                // If user provided a Deck Name, append it as a 3rd column for tagging
+                if (deckNameInput) {
+                    const tag = '"' + deckNameInput.replace(/"/g, '""') + '"';
+                    csvContent += `${front},${back},${tag}\n`;
+                } else {
+                    csvContent += `${front},${back}\n`;
+                }
+            }
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            
+            link.setAttribute("href", url);
+            link.setAttribute("download", `${safeFileName}.csv`);
+            link.style.visibility = 'hidden';
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
